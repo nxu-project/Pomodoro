@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pomodoro">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#eef1f3">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%233b4fd8'/%3E%3Ccircle cx='50' cy='50' r='28' fill='none' stroke='white' stroke-width='6'/%3E%3C/svg%3E">
+<title>Pomodoro</title>
+<style>
+  :root {
+    --bg: #eef1f3;
+    --ink: #1c2530;
+    --muted: #7b8794;
+    --track: #d9dfe4;
+    --accent: #3b4fd8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171c;
+      --ink: #e8edf1;
+      --muted: #7f8b97;
+      --track: #243039;
+      --accent: #8c9cff;
+      color-scheme: dark;
+    }
+  }
+  body[data-mode="short"], body[data-mode="long"] { --accent: #1f8a70; }
+  @media (prefers-color-scheme: dark) {
+    body[data-mode="short"], body[data-mode="long"] { --accent: #4fd1a8; }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid;
+    place-items: center;
+    transition: background .3s;
+  }
+  main { width: min(92vw, 360px); text-align: center; }
+
+  .modes {
+    display: inline-flex; gap: 4px; padding: 4px;
+    border-radius: 999px; background: var(--track);
+  }
+  .modes button {
+    border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-size: .85rem; padding: .45rem .9rem;
+    border-radius: 999px; cursor: pointer;
+  }
+  .modes button[aria-pressed="true"] { background: var(--bg); color: var(--ink); }
+
+  .dial { position: relative; margin: 2.5rem auto 2rem; width: 100%; aspect-ratio: 1; }
+  svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  circle { fill: none; stroke-width: 4; }
+  .track { stroke: var(--track); }
+  .bar { stroke: var(--accent); stroke-linecap: round; transition: stroke .3s; }
+  .time {
+    position: absolute; inset: 0; display: grid; place-content: center;
+    font-size: clamp(3.5rem, 20vw, 5rem); font-weight: 300;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  }
+  .time small { font-size: .9rem; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: .25rem; }
+
+  .controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .75rem; }
+  .controls .primary {
+    font: inherit; font-size: 1rem; cursor: pointer; border-radius: 999px; padding: .75rem 2rem;
+    background: var(--accent); border: 1px solid var(--accent); color: var(--bg); min-width: 8.5rem;
+  }
+  .side {
+    font: inherit; font-size: .9rem; cursor: pointer; border: 0; background: none;
+    color: var(--muted); padding: .6rem .5rem; border-radius: 8px; transition: opacity .2s;
+  }
+  .side:first-child { justify-self: end; }
+  .side:last-child { justify-self: start; }
+  .side:hover { color: var(--ink); }
+  .controls.running .side, .side.off { opacity: 0; pointer-events: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .ruler {
+    position: relative; height: 64px; margin: 0 -4vw 2rem; overflow: hidden;
+    touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+    transition: opacity .2s;
+  }
+  .ruler:active { cursor: grabbing; }
+  .ruler.locked { opacity: .35; pointer-events: none; }
+  .ruler::after {
+    content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 34px;
+    margin-left: -1px; border-radius: 1px; background: var(--accent);
+  }
+  .rtrack { position: absolute; left: 50%; top: 0; height: 100%; will-change: transform; }
+  .tick { position: absolute; top: 0; width: 1px; height: 18px; background: var(--muted); opacity: .6; }
+  .tick.five { height: 28px; opacity: 1; }
+  .tick span {
+    position: absolute; top: 36px; left: 0; transform: translateX(-50%);
+    font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .ruler:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+
+  .dots { display: flex; justify-content: center; gap: .5rem; margin-top: 2rem; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
+  .dots i.on { background: var(--accent); }
+  .auto {
+    margin-top: 1.5rem; border: 0; background: none; font: inherit; font-size: .85rem;
+    color: var(--muted); cursor: pointer; padding: .25rem .5rem; border-radius: 6px;
+  }
+  .auto[aria-pressed="true"] { color: var(--accent); }
+  .hint { margin-top: 1.25rem; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body data-mode="focus">
+<main>
+  <div class="modes" role="group" aria-label="Timer mode">
+    <button data-mode="focus" aria-pressed="true">Focus</button>
+    <button data-mode="short" aria-pressed="false">Short break</button>
+    <button data-mode="long" aria-pressed="false">Long break</button>
+  </div>
+
+  <div class="dial">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="track" cx="50" cy="50" r="46"/>
+      <circle class="bar" id="bar" cx="50" cy="50" r="46"/>
+    </svg>
+    <div class="time" role="timer" aria-live="off">
+      <span id="clock">25:00</span>
+      <small id="label">Ready to focus</small>
+    </div>
+  </div>
+
+  <div class="ruler" id="ruler" role="slider" tabindex="0"
+       aria-label="Minutes" aria-valuemin="1" aria-valuemax="120" aria-valuenow="25">
+    <div class="rtrack" id="rtrack"></div>
+  </div>
+
+  <div class="controls" id="controls">
+    <button class="side" id="reset">Reset</button>
+    <button class="primary" id="toggle">Start</button>
+    <button class="side" id="skip">Skip</button>
+  </div>
+
+  <div class="dots" id="dots" aria-label="Completed focus sessions"></div>
+  <button class="auto" id="auto" aria-pressed="true"></button>
+  <p class="hint">Drag the ruler to set minutes · Space to start or pause</p>
+</main>
+
+<script>
+(() => {
+  const DURATIONS = { focus: 25, short: 5, long: 15 }; // minutes
+  const LABELS = { focus: "Focus", short: "Short break", long: "Long break" };
+  const C = 2 * Math.PI * 46;
+
+  const $ = id => document.getElementById(id);
+  const clock = $("clock"), label = $("label"), bar = $("bar"),
+        toggle = $("toggle"), dots = $("dots");
+  bar.style.strokeDasharray = C;
+
+  let autoStart = true;
+  try { autoStart = localStorage.getItem("pomo-auto") !== "off"; } catch (e) {}
+  let mode = "focus", total = DURATIONS.focus * 60000, left = total,
+      endAt = 0, timer = null;
+  // One round: four focus sessions, a short break after the first three, a long break after the fourth.
+  const SEQ = ["focus", "short", "focus", "short", "focus", "short", "focus", "long"];
+  let idx = 0;
+
+  const fmt = ms => {
+    const s = Math.ceil(ms / 1000);
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  };
+
+  function render() {
+    clock.textContent = fmt(left);
+    if (typeof drawRuler === "function") drawRuler();
+    bar.style.strokeDashoffset = C * (1 - left / total);
+    document.querySelectorAll(".modes button").forEach(b =>
+      b.setAttribute("aria-pressed", b.dataset.mode === mode));
+    $("controls").classList.toggle("running", !!timer);
+    $("reset").classList.toggle("off", left === total);
+    document.title = (timer ? fmt(left) + " · " : "") + LABELS[mode];
+    toggle.textContent = timer ? "Pause" : (left < total ? "Resume" : "Start");
+    const focusDone = SEQ.slice(0, idx).filter(x => x === "focus").length;
+    dots.innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < focusDone ? "on" : ""}"></i>`).join("");
+  }
+
+  const saved = {};   // remaining ms for modes left mid-session
+  function setMode(m, fresh) {
+    if (!fresh && m === mode) return;
+    if (!fresh && left < total) saved[mode] = left;
+    stop();
+    mode = m;
+    total = DURATIONS[m] * 60000;
+    left = fresh ? total : (saved[m] ?? total);
+    if (fresh) delete saved[m];
+    document.body.dataset.mode = m;
+    label.textContent = left < total ? "Paused" : (m === "focus" ? "Ready to focus" : "Time to rest");
+    render();
+  }
+
+  function tick() {
+    left = Math.max(0, endAt - Date.now());
+    if (left === 0) return finish();
+    render();
+  }
+
+  function start() {
+    endAt = Date.now() + left;
+    timer = setInterval(tick, 250);
+    label.textContent = mode === "focus" ? "Focusing" : "Resting";
+    render();
+  }
+  function stop() { clearInterval(timer); timer = null; }
+
+  // Move to the next phase in the round, with a fresh timer.
+  function advance() {
+    idx = (idx + 1) % SEQ.length;
+    setMode(SEQ[idx], true);
+  }
+
+  function finish() {
+    stop();
+    beep();
+    advance();
+    if (autoStart) start();
+    else label.textContent = "Press start to continue";
+  }
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach(t => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 660; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.15, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+      });
+    } catch (e) {}
+  }
+
+  const flip = () => { timer ? (stop(), label.textContent = "Paused", render()) : start(); };
+
+  /* ---- Ruler: drag, scroll or use arrow keys to set minutes ---- */
+  const STEP = 12, MIN = 1, MAX = 120;
+  const ruler = $("ruler"), rtrack = $("rtrack");
+  let pos = DURATIONS[mode], dragging = false;
+  for (let m = 0; m <= MAX; m++) {
+    const t = document.createElement("div");
+    t.className = "tick" + (m % 5 === 0 ? " five" : "");
+    t.style.left = m * STEP + "px";
+    if (m % 5 === 0) t.innerHTML = "<span>" + m + "</span>";
+    rtrack.appendChild(t);
+  }
+  const clampMin = v => Math.min(MAX, Math.max(MIN, v));
+
+  function drawRuler() {
+    const locked = !!timer || left < total;
+    ruler.classList.toggle("locked", locked);
+    ruler.classList.toggle("running", !!timer);
+    if (!dragging) pos = total / 60000;
+    rtrack.style.transform = "translateX(" + (-pos * STEP) + "px)";
+    ruler.setAttribute("aria-valuenow", Math.round(total / 60000));
+  }
+
+  function setMinutes(m) {
+    m = clampMin(Math.round(m));
+    if (m * 60000 === total) return;
+    DURATIONS[mode] = m;
+    delete saved[mode];
+    total = left = m * 60000;
+    try { navigator.vibrate && navigator.vibrate(4); } catch (e) {}
+    render();
+  }
+
+  let startX = 0, startPos = 0;
+  ruler.addEventListener("pointerdown", e => {
+    dragging = true; startX = e.clientX; startPos = pos;
+    ruler.setPointerCapture(e.pointerId);
+  });
+  ruler.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    pos = Math.min(MAX, Math.max(MIN, startPos - (e.clientX - startX) / STEP));
+    setMinutes(pos);
+    drawRuler();
+  });
+  const endDrag = () => { dragging = false; drawRuler(); };
+  ruler.addEventListener("pointerup", endDrag);
+  ruler.addEventListener("pointercancel", endDrag);
+  ruler.addEventListener("wheel", e => {
+    e.preventDefault();
+    setMinutes(total / 60000 + Math.sign(e.deltaX || e.deltaY));
+  }, { passive: false });
+  ruler.addEventListener("keydown", e => {
+    const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key];
+    if (k) { e.preventDefault(); setMinutes(total / 60000 + k); }
+  });
+
+  toggle.addEventListener("click", flip);
+  const auto = $("auto");
+  const drawAuto = () => {
+    auto.setAttribute("aria-pressed", autoStart);
+    auto.textContent = "Auto-start next session: " + (autoStart ? "on" : "off");
+  };
+  auto.addEventListener("click", () => {
+    autoStart = !autoStart;
+    try { localStorage.setItem("pomo-auto", autoStart ? "on" : "off"); } catch (e) {}
+    drawAuto();
+  });
+  drawAuto();
+  $("reset").addEventListener("click", () => setMode(mode, true));
+  document.querySelectorAll(".modes button").forEach(b =>
+    b.addEventListener("click", () => {
+      const m = b.dataset.mode;
+      if (m === mode) return;
+      // jump to the next point in the round that has this phase
+      for (let i = 1; i <= SEQ.length; i++) {
+        if (SEQ[(idx + i) % SEQ.length] === m) { idx = (idx + i) % SEQ.length; break; }
+      }
+      setMode(m);
+    }));
+  $("skip").addEventListener("click", () => {
+    left = total;          // skipped progress is discarded, not saved
+    advance();             // stays paused; counts toward the round
+  });
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && !e.target.closest("button")) { e.preventDefault(); flip(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
